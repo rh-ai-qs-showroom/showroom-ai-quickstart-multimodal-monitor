@@ -1,0 +1,219 @@
+= Accessing the Cluster
+:navtitle: Accessing the Cluster
+
+The multimodal demo runs in your OpenShift project namespace (the namespace you passed to `helm install` / `oc apply`).
+This page walks through what you should see for pods, services, and routes — and how to reach the web UI and API.
+
+Replace `NAMESPACE` in the commands below with your actual project name (for example `multimodal-monitor`).
+
+== Checking Pods
+
+Run the following to list all pods in the namespace:
+
+[source,bash]
+----
+oc get pods -n NAMESPACE
+----
+
+A healthy deployment will show core workloads in `Running` status.
+Jobs or init flows may appear briefly as `Completed`.
+
+Example (names and hashes will differ):
+
+[source]
+----
+NAME                                                    READY   STATUS    RESTARTS   AGE
+mm-ppe-compliance-monitor-frontend-xxxxxxxxx-xxxxx      1/1     Running   0          10m
+mm-ppe-compliance-monitor-backend-xxxxxxxxx-xxxxx       1/1     Running   0          10m
+mm-ppe-compliance-monitor-postgresql-xxxxxxxxx-xxxxx    1/1     Running   0          10m
+mm-ppe-compliance-monitor-video-stream-xxxxxxxxx-xxxxx  1/1     Running   0          10m
+ppe-predictor-xxxxxxxxx-xxxxx                           2/2     Running   0          10m
+----
+
+[NOTE]
+====
+The exact prefix depends on your Helm *release name* and chart name (for example `RELEASE-ppe-compliance-monitor-frontend`).
+If you use `oc get pods -l app.kubernetes.io/name=ppe-compliance-monitor -n NAMESPACE`, you can list all components from this application.
+====
+
+.Key pods to verify
+[cols="2,3",options="header"]
+|===
+|Pod / name pattern |Purpose
+
+|`*-frontend*`
+|React web UI (static assets served on port `3000` inside the pod)
+
+|`*-backend*`
+|Flask API — video pipeline, MJPEG feed, REST, and chat (`:8888` in the cluster)
+
+|`*-postgresql*`
+|PostgreSQL — detection tracks and observations
+
+|`*-video-stream*` (when in-cluster streaming is enabled)
+|MediaMTX / RTSP helper for the sample video path when no external `streamUrl` is set
+
+|`ppe-predictor` (or KServe InferenceService pods)
+|OpenVINO Model Server (OVMS) / vision inference — gRPC to the model (typically port `9000`)
+
+|Init / data jobs
+|`Completed` is normal for one-shot bootstrap (for example loading assets into object storage)
+|===
+
+=== Filtering by component
+
+To list application pods by label:
+
+[source,bash]
+----
+oc get pods -l app.kubernetes.io/name=ppe-compliance-monitor -n NAMESPACE
+----
+
+To see only the frontend:
+
+[source,bash]
+----
+oc get pods -l app.kubernetes.io/component=frontend -n NAMESPACE
+----
+
+== Checking Services
+
+Services expose each component inside the cluster:
+
+[source,bash]
+----
+oc get svc -n NAMESPACE
+----
+
+You should see `ClusterIP` services for the UI, API, database, object storage, optional Label Studio and video streaming, the vision inference stack (often KServe-style `ppe-predictor` plus helpers), and—when enabled—the PostgreSQL *MCP* helper the chat layer uses for SQL-backed tools.
+
+Example output (namespace, Helm *release name*, and long service prefixes will differ; this is from a deployment using release name `ppe-compliance-monitor` in namespace `ppe-compliance-monitor-demo`):
+
+[source,text]
+----
+NAME                                                         TYPE        CLUSTER-IP       EXTERNAL-IP   PORT(S)             AGE
+minio                                                        ClusterIP   172.30.106.220   <none>        9090/TCP,9000/TCP   7m39s
+ppe-compliance-monitor-ppe-compliance-monitor-backend        ClusterIP   172.30.3.6       <none>        8888/TCP            7m39s
+ppe-compliance-monitor-ppe-compliance-monitor-frontend       ClusterIP   172.30.114.154   <none>        3000/TCP            7m39s
+ppe-compliance-monitor-ppe-compliance-monitor-labelstudio    ClusterIP   172.30.136.193   <none>        8080/TCP            7m39s
+ppe-compliance-monitor-ppe-compliance-monitor-postgres-mcp   ClusterIP   172.30.119.182   <none>        8000/TCP            7m39s
+ppe-compliance-monitor-ppe-compliance-monitor-postgresql     ClusterIP   172.30.137.160   <none>        5432/TCP            7m39s
+ppe-compliance-monitor-ppe-compliance-monitor-video-stream   ClusterIP   172.30.145.45    <none>        8554/TCP            7m39s
+ppe-metrics                                                  ClusterIP   172.30.149.223   <none>        8888/TCP            7m35s
+ppe-predictor                                                ClusterIP   172.30.74.67     <none>        80/TCP              7m35s
+----
+
+[NOTE]
+====
+Helm generates service names from the release name and chart (`*-ppe-compliance-monitor-*`). `CLUSTER-IP` and `AGE` values are assigned at runtime and will not match your cluster exactly.
+====
+
+.Services in the example
+[cols="2,1,3",options="header"]
+|===
+|Service |Ports |Purpose
+
+|`minio`
+|`9090`, `9000`
+|MinIO — S3-compatible object storage (`9000` API, `9090` console when enabled). Holds model weights, sample media, and uploads the backend or init jobs reference.
+
+|`*-backend*`
+|`8888`
+|Flask backend — video pipeline, MJPEG feed, REST API, and chat. Matches `backend.port` in Helm values.
+
+|`*-frontend*`
+|`3000`
+|React web UI — the browser app (routes usually target this service).
+
+|`*-labelstudio*`
+|`8080`
+|Label Studio — optional in-cluster labeling UI for preparing YOLO-style datasets (see xref:06-train-a-yolo-model.adoc[Train a YOLO Model]).
+
+|`*-postgres-mcp*`
+|`8000`
+|PostgreSQL *MCP* server — HTTP/SSE endpoint the backend uses so language-model tools can run read-only SQL against detection history in PostgreSQL (chat “database” path).
+
+|`*-postgresql*`
+|`5432`
+|PostgreSQL — persistent detection tracks, observations, and related rows.
+
+|`*-video-stream*`
+|`8554`
+|In-cluster RTSP / MediaMTX-style streaming — sample or uploaded video when you are not pointing at an external `rtsp://` URL alone.
+
+|`ppe-metrics`
+|`8888`
+|Metrics for the OpenVINO / KServe inference workload (supporting service alongside the predictor; used for scraping or health in the serving stack).
+
+|`ppe-predictor`
+|`80`
+|Vision inference — KServe `InferenceService` front end to OpenVINO Model Server (OVMS). The backend calls this for object detection; port `80` is the service entry to the predictor pod.
+|===
+
+If your chart disables optional components (Label Studio, MinIO, in-cluster stream, or MCP), the corresponding rows will be missing—match what you enabled in Helm values.
+
+== Checking Routes
+
+Routes expose the UI (and optionally the API, MinIO, and Label Studio) to the outside world.
+
+[source,bash]
+----
+oc get routes -n NAMESPACE
+----
+
+When OpenShift routes are enabled in Helm (`openshift.route.enabled` and related values), you typically get a *frontend* route for the React app, a *backend* route (often path `/api`), optional *MinIO* routes for the S3 API and web console, and an optional *Label Studio* route when that subchart is on.
+
+Example output (cluster ingress domain and route names will differ; this uses namespace `ppe-compliance-monitor-demo` on `*.apps.ai-dev02.kni.syseng.devcluster.openshift.com`):
+
+[source,text]
+----
+NAME                        HOST/PORT                                                                                                 PATH   SERVICES                                                    PORT    TERMINATION     WILDCARD
+minio-api                   minio-api-ppe-compliance-monitor-demo.apps.ai-dev02.kni.syseng.devcluster.openshift.com                          minio                                                       api     edge/Redirect   None
+minio-webui                 minio-webui-ppe-compliance-monitor-demo.apps.ai-dev02.kni.syseng.devcluster.openshift.com                        minio                                                       webui   edge/Redirect   None
+ppe-compliance-monitor-be   ppe-compliance-monitor-ppe-compliance-monitor-demo.apps.ai-dev02.kni.syseng.devcluster.openshift.com      /api   ppe-compliance-monitor-ppe-compliance-monitor-backend       http    edge/Redirect   None
+ppe-compliance-monitor-fe   ppe-compliance-monitor-ppe-compliance-monitor-demo.apps.ai-dev02.kni.syseng.devcluster.openshift.com             ppe-compliance-monitor-ppe-compliance-monitor-frontend      http    edge/Redirect   None
+ppe-compliance-monitor-ls   ppe-compliance-monitor-ls-ppe-compliance-monitor-demo.apps.ai-dev02.kni.syseng.devcluster.openshift.com          ppe-compliance-monitor-ppe-compliance-monitor-labelstudio   http    edge/Redirect   None
+----
+
+[NOTE]
+====
+`HOST/PORT` is your cluster’s apps domain; only the subdomain prefix (for example `ppe-compliance-monitor-fe-…`) changes with release and route name. `TERMINATION` `edge` with `Redirect` is typical for HTTPS at the router.
+====
+
+.Route breakdown
+[cols="1,1,4",options="header"]
+|===
+|Route (example name) |Path / port target |Purpose
+
+|`minio-api`
+|(none)
+|S3-compatible *API* — programmatic access to buckets and objects (model weights, media). Clients use this like any S3 endpoint; maps to the `api` port on the MinIO service.
+
+|`minio-webui`
+|(none)
+|MinIO *console* — browser UI to browse buckets, upload or inspect objects when you need direct object-store administration.
+
+|`RELEASE-fe` (for example `ppe-compliance-monitor-fe`)
+|(none; service port `http` → frontend `3000`)
+|*Primary browser URL* for the multimodal demo — React UI (video feed, xref:04-add-new-video-source.adoc[video sources], chat). This is the host users should bookmark for the application.
+
+|`RELEASE-be` (for example `ppe-compliance-monitor-be`)
+|`/api` (service port `http` → backend `8888`)
+|Flask *backend* — REST, MJPEG `/api/video_feed`, `/api/latest_info`, chat endpoints, uploads. The frontend is configured with this URL so the browser calls `/api/...` on the same cluster hostname pattern (or the backend route host your chart sets).
+
+|`RELEASE-ls` (for example `ppe-compliance-monitor-ls`)
+|(none; Label Studio)
+|*Label Studio* — optional labeling UI for drawing boxes and exporting YOLO-style labels (see xref:06-train-a-yolo-model.adoc[Train a YOLO Model]). Omit this row if Label Studio is disabled in Helm.
+|===
+
+Open the *frontend* route (`*-fe` or the name your values use) in your browser to launch the application. Use MinIO and Label Studio routes only when you need object-store or labeling workflows.
+
+== What to Expect in the UI
+
+When the React app loads you should see:
+
+* A video or analysis region fed by the backend (live or recorded source, depending on configuration)
+* Controls for sources, feeds, and model / class configuration (exact layout depends on your build)
+* A chat area for natural-language questions grounded in the current detection context
+
+Language model parameters (`OPENAI_*` environment variables) are set on the backend deployment, not from sliders in the UI — see the home page section *Tune Language Model Parameters*.

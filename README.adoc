@@ -19,10 +19,10 @@ https://rhpds.github.io/showroom_template_nookbag/
 +
 [source,sh]
 ----
-podman run --rm --name antora -v $PWD:/antora -p 8080:8080 -i -t ghcr.io/juliaaano/antora-viewer
+podman run --rm --name antora -v $PWD:/antora:z -p 8080:8080 -i -t ghcr.io/juliaaano/antora-viewer
 ----
 +
-On SELinux systems, append `:z` to the volume mount.
+On SELinux systems, the `:z` suffix on the volume mount is required (shown above). If the container reports that no playbook was found, set `-e ANTORA_CONFIG=/antora/site.yml`.
 
 . Edit content in `content/modules/ROOT/pages/`
 . See the https://rhpds.github.io/showroom_template_nookbag/modules/content-repo.html[Content Repository] docs for directory layout, Podman Compose with live reload, dev mode, and more.

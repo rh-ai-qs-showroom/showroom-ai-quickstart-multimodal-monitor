@@ -1,0 +1,51 @@
+= Switching scenarios with thumbnails
+:navtitle: Switching Models and Thumbnails
+
+After xref:03-walk-through-the-application.adoc[Walk Through the Application], you know the main screen shows *MP4* clips as thumbnails in the *Source* area and that selecting one drives the live view and overlays.
+This page explains what is really changing when you move from one thumbnail to another—why the demo can feel like several applications in one—and how that ties back to xref:04-add-new-video-source.adoc[Add New Video Source].
+
+== More than “another clip”
+
+It is natural to think of each thumbnail as “a different video file,” and that is partly true: each entry plays its own media path or stream.
+But in this application, a thumbnail always represents a full *scenario*: the **video** you watch **plus** the **vision model** (and its class labels) that should run on that feed.
+
+So switching thumbnails is not only changing the picture on the screen.
+It is selecting which *stored configuration* the system should use—video source, model served by OpenVINO Model Server, and the list of object classes the UI and database expect for that run.
+
+== What each thumbnail stands for
+
+When you xref:04-add-new-video-source.adoc[add a video source], you save a row that includes:
+
+* Where the media comes from (file path, object storage URL, or RTSP address).
+* Which inference endpoint and *model name* to call.
+* A class map (names and indices) so bounding boxes and history stay meaningful.
+
+Each thumbnail in the MP4 strip corresponds to one of those saved rows.
+The preview image is there to help you recognize the clip; underneath, the app remembers the whole scenario, not just the filename.
+
+== What happens when you click a different thumbnail
+
+* *The feed updates* — The player switches to the video or stream tied to that scenario.
+* *The active vision model updates* — Detections and labels you see match **that** scenario’s model and classes (for example PPE-related classes on one clip and a different set on another).
+* *The chat assistant starts fresh for that scenario* — So answers and any database-backed questions stay aligned with the configuration you selected, without mixing two different setups in one conversation.
+
+You may see a short *loading* state while the new model and stream are ready; that is expected when the pipeline reconnects.
+
+== A concrete example
+
+Imagine two saved scenarios:
+
+* *Thumbnail A* — A warehouse clip with a model trained for safety gear: people, hard hats, high-visibility vests.
+* *Thumbnail B* — An office clip with a model trained for identification badges.
+
+Selecting **A** shows the warehouse footage and draws boxes using the PPE-oriented model.
+Selecting **B** switches both the footage *and* the model so overlays and summaries describe badges, not PPE.
+That is the *model switching* behavior: one UI, multiple scenarios, each with its own video and vision stack.
+
+== How this fits the rest of the guide
+
+* xref:04-add-new-video-source.adoc[Add New Video Source] — Define each scenario (media + model + classes).
+* *This page* — Understand what thumbnail clicks do in the running app.
+* xref:06-train-a-yolo-model.adoc[Train a YOLO Model] — Build custom weights, deploy them to your inference server, then register scenarios that point at those models with matching class definitions.
+
+When you train or deploy your own models, keep class indices and names consistent between training, OpenVINO Model Server, and the *Classes (JSON)* you enter when adding a source—so each thumbnail remains a coherent end-to-end scenario.

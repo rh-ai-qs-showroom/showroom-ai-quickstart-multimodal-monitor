@@ -1,0 +1,193 @@
+= Train a custom YOLO model
+:navtitle: Train a YOLO Model
+
+This page describes how to prepare *labeled images*, annotate with *Label Studio*, and train a *YOLO* checkpoint using the Jupyter notebook in the application repository.
+Trained weights (for example `best.pt`) can then be packaged for OpenVINO Model Server and used by the multimodal demo’s vision pipeline.
+
+The canonical instructions and folder layout also live in the app repo under `training/README.md` alongside `training/example/yolo_training.ipynb`.
+
+== Prerequisites
+
+* A set of images for *training* and *validation* (different images in each split).
+* A labeling tool that can export **YOLO** format (this guide uses Label Studio).
+* *Python* with JupyterLab (or OpenShift AI Workbench) to run the notebook.
+* Optional: the application stack running locally or on a cluster so *Label Studio* is available (see below).
+
+== Repository layout
+
+In your clone of the application repository, the training assets are organized like this:
+
+....
+training/
+├── README.md
+└── example/
+    ├── yolo_training.ipynb    # run this notebook
+    ├── upload/                 # your images and YOLO .txt labels
+    │   ├── train_images/
+    │   ├── train_labels/
+    │   ├── val_images/
+    │   └── val_labels/
+    └── data/
+        └── predefined_classes.txt   # class names for labeling tools
+....
+
+The example `upload/` tree may ship with sample data so you can run the notebook immediately; replace or extend it with your own images and labels.
+
+== Open Label Studio
+
+*Local with Podman (standalone):* From an empty directory (or one you use for persistent data), create a host folder for Label Studio data and start the container:
+
+[source,bash]
+----
+mkdir -p mydata
+podman run -it -p <your-port>:8080 -v $(pwd)/mydata:/label-studio/data heartexlabs/label-studio:latest
+----
+
+Replace `<your-port>` with a free TCP port on your host (for example `8080`). The container still listens on port `8080` inside the container; the left side of the mapping is the port you open on localhost.
+
+Then access the server at `http://localhost:<your-port>` — use the same host port you substituted for `<your-port>` in the `-p` mapping (for example `http://localhost:8080` when you used `-p 8080:8080`).
+
+On SELinux systems you may need a relabeled volume mount (for example append `:z` to the `-v` path).
+
+* *Local (application Podman Compose):* If you start the full demo stack from the application repository, Label Studio may be exposed on a *different* port (often `8082`)—see that project’s `README` and `podman-compose` file.
+
+* *OpenShift / Kubernetes:* Enable the Label Studio subchart or component in Helm and use the route or `Ingress` URL your platform assigns.
+
+Sign in, create or open an *object detection* project, and connect storage if your deployment mounts MinIO or local uploads.
+
+== Annotate with bounding boxes (Label Studio)
+
+Use Label Studio to draw **rectangles** around each object of interest and assign the correct **class** (aligned with `training/example/data/predefined_classes.txt` or your own list).
+
+[NOTE]
+====
+*Screenshots* — Place PNG files in `content/modules/ROOT/images/`. Uncomment the `image::` blocks in the comment section at the end of this page, or insert images directly under each step.
+====
+
+=== Create a project and import images
+
+. Create a new project (or use an existing one) for object detection.
+
+. *Import your training images.* Open the *Data Import* tab, click *Upload Files*, and upload every image file you plan to use for training (you can add validation images in the same way or in a separate import, depending on how you split train vs. val).
+
+. Click *Label All Tasks*. Label Studio opens the *labeling configuration* flow first—you must define how tasks are labeled before you annotate.
+
+. *Labeling interface — template.* In the labeling interface editor, click *Browse Templates* and choose *Object Detection with bounding boxes*. That template provides the rectangle tool and class labels you need for YOLO-style exports.
+
+. *Labeling interface — your classes.* Remove any sample or pre-loaded labels that you do not need. Add one label per object class the model should learn. Names should match what you will use in training (for example `training/example/data/predefined_classes.txt` and the notebook / `data.yaml`). +
+As a concrete example: if you are training the model to recognize identification *badges*, add a single label named `Badge` (and add more labels only if you have multiple classes).
+
+=== Draw bounding boxes
+
+. Select the class (in this case Badge), then draw a tight rectangle around each object.
++
+image::boundingbox.png[Label Studio: bounding box drawn on a detected object,width=800,align=center]
+
+. Include *negative* examples (frames with no objects) in your dataset; export empty YOLO `.txt` files for those images in a later step.
+. Submit tasks so annotations are saved.
+
+=== Export to YOLO format
+
+. Export the completed tasks in **YOLO** format.
+. Unzip or copy label files so each image stem has a matching `.txt` in `training/example/upload/train_labels/` or `val_labels/`, with images under `train_images/` and `val_images/` respectively.
+
+== YOLO label file format
+
+Each `.txt` file contains one line per object:
+
+....
+class_id  x_center  y_center  width  height
+....
+
+Coordinates are *normalized* (0–1) relative to image width and height.
+An image with *no* objects uses an *empty* `.txt` file (or a file with no lines).
+
+== Run the training notebook
+
+. Install JupyterLab if needed: `pip install jupyterlab` (or use OpenShift AI Workbench).
+. From the repository:
++
+[source,bash]
+----
+cd training/example
+jupyter lab
+----
+. Open `yolo_training.ipynb` and run the cells *in order*.
+
+Typical notebook stages:
+
+[cols="1,3",options="header"]
+|===
+|Stage |Description
+
+|Configuration
+|Dependencies (e.g. Ultralytics), class names, output paths, `upload/` folders
+
+|Copy / structure
+|Copy images and labels into the YOLO dataset layout (`yolo_dataset/images/train`, etc.)
+
+|Label matching
+|Ensure each image has a matching label file; create empty labels for unannotated images if needed
+
+|Generate YAML
+|Write `data.yaml` with paths and class names for training
+
+|Train
+|Run YOLO training; best weights saved under `runs/detect/.../weights/best.pt`
+|===
+
+Environment variables such as `CLASSES` and `OUTPUT_ROOT` may be set to skip interactive prompts (see `training/README.md` in the app repo).
+
+== Training outputs
+
+After training completes, expect directories similar to:
+
+[cols="1,3",options="header"]
+|===
+|Artifact |Description
+
+|`runs/detect/.../weights/best.pt`
+|Best checkpoint by validation metrics — usual choice for deployment
+
+|`runs/detect/.../weights/last.pt`
+|Last epoch checkpoint
+
+|`runs/detect/.../results.png`
+|Loss and metric plots
+|===
+
+Exact run names depend on the notebook configuration (for example `badge-demo` in the sample).
+
+== Use the model in the application
+
+Package `best.pt` for your inference server (OpenVINO Model Server / KServe workflow used by the deployment), update the model repository or image as your operations guide describes, and align *class indices* with the application’s configuration.
+
+Details vary by environment; see the application repository’s deployment and model-refresh documentation.
+
+== Run the notebook on OpenShift AI Workbench
+
+. Open a Workbench in your OpenShift AI project.
+. Clone or upload this repository into the workspace.
+. Open `training/example/yolo_training.ipynb` and run cells in order; use the file browser to add images and labels under `upload/` if needed.
+
+== Troubleshooting
+
+* *Mismatched stems* — Every `train_images/foo.jpg` needs `train_labels/foo.txt` (same basename).
+* *Wrong export format* — Re-export from Label Studio as YOLO, not COCO-only, unless you convert.
+* *Class order* — Class ids in `.txt` files must match the order used when generating `data.yaml` / training config.
+
+////
+When screenshot files exist in content/modules/ROOT/images/, remove this wrapper and adjust alt text.
+
+.Label Studio — create project / import
+image::labelstudio-01-project-import.png[Label Studio project and image import,width=800,align=center]
+
+.Label Studio — label configuration
+image::labelstudio-02-labels.png[Label Studio label configuration for object detection,width=800,align=center]
+
+.Label Studio — draw bounding boxes
+image::labelstudio-03-draw-boxes.png[Drawing bounding boxes on an image in Label Studio,width=800,align=center]
+
+.Label Studio — export YOLO
+image::labelstudio-04-export-yolo.png[Exporting annotations in YOLO format,width=800,align=center]
+////

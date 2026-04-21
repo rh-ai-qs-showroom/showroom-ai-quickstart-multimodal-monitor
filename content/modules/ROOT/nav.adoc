@@ -1,19 +1,6 @@
-* xref:index.adoc[What is Showroom?]
-
-.Content Developer Guide
-* xref:quick-start.adoc[Quick Start]
-* xref:content-repo.adoc[Creating a Content Repository]
-* xref:agnosticv-config.adoc[AgnosticV Configuration]
-* xref:ui-config.adoc[UI Configuration]
-* xref:user-data.adoc[User Data and Variables]
-* xref:attribute-example.adoc[Attribute Injection Example]
-* xref:ocp4-role-reference.adoc[OCP4 Role Reference]
-* xref:vm-role-reference.adoc[VM Role Reference]
-
-.Showroom Developer Guide
-* xref:architecture.adoc[Architecture]
-* xref:deployer.adoc[Showroom Deployer]
-* xref:images.adoc[Showroom Images]
-* xref:nookbag.adoc[Nookbag UI]
-* xref:ocp-integration.adoc[OCP Integration]
-* xref:contributing.adoc[Contributing]
+* xref:index.adoc[Multimodal AI Demo]
+* xref:02-accessing-the-cluster.adoc[Accessing the Cluster]
+* xref:03-walk-through-the-application.adoc[Walk Through]
+* xref:04-add-new-video-source.adoc[Add New Video Source]
+* xref:05-switching-scenarios-with-thumbnails.adoc[Switching Models and Thumbnails]
+* xref:06-train-a-yolo-model.adoc[Train a YOLO Model]

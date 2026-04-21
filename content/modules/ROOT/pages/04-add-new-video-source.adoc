@@ -1,0 +1,50 @@
+= Add a new video source
+:navtitle: Add New Video Source
+
+The monitoring view shows *RTSP* streams and *MP4* thumbnails for each configured source (see xref:03-walk-through-the-application.adoc[Walk Through the Application]).
+To register another model, clip, or camera with the backend, use the *Add New Video Source* page and create a *new video source*.
+
+== Open the Video sources page
+
+* From the main monitoring page, scroll to the *Source* panel and click *+ Add New Video Source* — the UI navigates to the configuration route.
+* Or open the same page directly in your browser: append `/configure` to your *frontend* base URL (for example `http://localhost:3000/configure` when the UI listens on port `3000`, or your OpenShift route with `/configure` appended).
+
+The page title is *Video sources*. A link at the top returns you to *Monitoring*.
+
+== What you are configuring
+
+Each *video source* ties together four things the backend needs end to end:
+
+* *OVMS endpoint* — where OpenVINO Model Server (or compatible serving) exposes the vision model.
+* *Model name* — the model id served by OVMS (for example `ppe`, `yolov8n`).
+* *Video source* — a path the backend can read (container path, `s3://` object, or `rtsp://` URL), or a file you upload through the UI.
+* *Classes (JSON)* — a map from numeric class indices to human-readable names and tracking flags; this must stay consistent with what the vision model outputs and with xref:06-train-a-yolo-model.adoc[your training / labeling] when you bring your own weights.
+
+== Create a source
+
+. Click *+ Add video source* (or use the same control on the empty state when no sources exist yet).
+. Fill in *Model URL (OVMS endpoint)* — for example a hostname and port your cluster or compose stack uses (`ovms:8081` or an `https://` URL, depending on deployment).
+. Enter *OVMS model name* — the served model identifier (the UI suggests examples such as `ppe` or `yolov8n`).
+. Set *Video source*:
+** Type a path or URL in the field — placeholders in the app include file paths, `s3://…/file.mp4`, or `rtsp://…`.
+** Or click *Upload* and choose a video file (`.mp4`, `.avi`, `.mov`, `.mkv`); the backend stores the file and fills in the path for you.
+. Enter *Classes (JSON)* as a single JSON object: keys are class indices (strings), values are objects with `name` and `trackable` (boolean). Example:
++
+[source,json]
+----
+{"0":{"name":"Person","trackable":true},"1":{"name":"Badge","trackable":false}}
+----
+. Click *Create source* when all fields validate.
+
+On success, you return to the list and the new source appears as a card (for example *Source #3*) with the model name, video label, model URL, class count, and creation time.
+
+== View or remove a source
+
+* *View* opens read-only details for that source (model URL, video path, classes, created timestamp). The UI does not edit an existing row in place.
+* To change a configuration, *Delete* the source from the list or detail view, then add a new one with the corrected values. Deleting removes associated detection classes, tracks, and observations for that source.
+
+== After you add a source
+
+Return to *Monitoring*. New MP4-based sources appear in the thumbnail strip once the backend can resolve the file and expose thumbnails; RTSP entries appear in the *RTSP URL* selector. Select the source you added and continue with xref:03-walk-through-the-application.adoc[Walk Through the Application].
+
+When you deploy a model you trained yourself, align OVMS model name, endpoint, and the *Classes (JSON)* indices with xref:06-train-a-yolo-model.adoc[Train a custom YOLO model] and your operations guide for refreshing served weights.

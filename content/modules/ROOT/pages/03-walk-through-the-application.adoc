@@ -1,0 +1,164 @@
+= Walk Through the Application
+:navtitle: Walk Through
+
+This guided tour walks you through the multimodal demo in the order you use it: pick a video scenario, watch detections and overlays, see how results land in the database, then ask questions in chat— including how natural language can drive SQL over stored history and come back as plain-English answers.
+
+Complete xref:02-accessing-the-cluster.adoc[Accessing the Cluster] first so you know how to open the UI and confirm the cluster is healthy.
+
+== Before you start
+
+* Open the *frontend* route in your browser (see the previous page). You should see the main layout: video or analysis area, source controls, and chat.
+* Ensure the backend is running and the vision model is serving; if the feed stays blank, revisit pod status and routes in xref:02-accessing-the-cluster.adoc[Accessing the Cluster].
+* When multiple *app configurations* exist, the UI ties the active config to detection classes and chat scope—keep the same configuration selected while you follow the steps below.
+
+== Choose a video source (thumbnails)
+
+For each *MP4-based* scenario, the UI shows a *source thumbnail* (preview image derived from the clip name). Each thumbnail represents a pairing of *video source* and *model configuration*.
+
+. Click a thumbnail to select that scenario.
+. The live feed should switch to the corresponding clip (or the pipeline should reload for that source).
+. The selected thumbnail is highlighted so you know which scenario is active.
+
+Each thumbnail is a full *scenario* (video plus vision model and classes), not only a different file—see xref:05-switching-scenarios-with-thumbnails.adoc[Switching Models and Thumbnails] for what changes when you move between them.
+
+[NOTE]
+====
+*Live* video uses *RTSP* only; the RTSP path is separate from the MP4 thumbnail strip. Pick a stream from the *RTSP URL* dropdown when your deployment lists `rtsp://` sources. If you see *No MP4 videos*, your environment may be using only a default feed, an RTSP stream, or a camera—continue with whatever source your deployment exposes.
+====
+
+To register an additional model, clip, or camera with the backend, see xref:04-add-new-video-source.adoc[Add New Video Source].
+
+== Watch the video and bounding boxes
+
+Once the feed is running:
+
+* The browser shows the scene with *bounding boxes* drawn from the vision model: class labels, confidence, and colors that distinguish object types (for example people versus PPE-related classes, depending on the model).
+* A short *text summary* of what was detected (often starting with `Detected:`) reflects the same structured output the chat layer can use as *current visual context*.
+
+Purpose of this step: connect what you *see* on the video with what the backend *computes*—detections and tracks—not just raw pixels.
+
+== First detection and the database
+
+When the pipeline recognizes objects in the scene, the backend *persists* structured data to PostgreSQL—for example *tracks* (stable identities over time) and *observations* (per-frame or periodic snapshots with attributes).
+
+* The *first time* a meaningful detection or track is established for a configuration, you should expect rows to be *inserted* into the detection tables.
+* Later frames typically *update* existing tracks (last seen, attributes) rather than duplicating the same logical object endlessly.
+
+That persistence is what makes *historical* questions possible in chat: answers can draw on the database, not only the latest on-screen summary.
+
+== Ask a question in chat (step by step)
+
+Use this section as a hands-on script after the video feed is running and you have at least some detections in flight.
+
+=== Find the chat panel
+
+. Scroll to the *Chat Assistant* panel (title in the UI).
+. Above the input you will see the *chat history* area—empty until you send your first message.
+. At the bottom, a single-line field with placeholder text *Ask a question...* and a *Send* button.
+
+=== Type your question and send it
+
+. Click in the text field and type a complete question in plain English (you never need to type SQL).
+. Press *Send* or submit the form—the UI adds your line to the history as a *user* message, then calls the backend.
+
+While processing, the assistant reply is not shown word-by-word in the current UI: when the backend finishes, a new *assistant* message appears in the thread with the full answer.
+
+=== What the backend receives
+
+Each question is sent together with:
+
+* The latest *detection summary* from `/latest_info` (when available), so “what’s on screen now” can be answered even if you phrase it loosely, and
+* Your *active app configuration id* (when the UI provides one), so any database work stays scoped to the correct scenario.
+
+=== What you should see in the reply
+
+* Assistant messages are rendered as *formatted text* (for example lists or emphasis when the model uses Markdown)—not as raw JSON or a pasted SQL string.
+* Answers should read as *plain English* summaries. If the question required querying history, you still see a narrative answer, not only a table.
+
+[NOTE]
+====
+If you *change the active configuration* in the UI, the chat session is reset so the assistant does not mix scenarios—start your line of questions again after switching configs.
+====
+
+=== Walkthrough: example conversation
+
+Follow this four-step dialogue in order (exact wording of replies will depend on your model, data, and clip).
+
+[NOTE]
+====
+*Screenshots* — Add PNG files under `content/modules/ROOT/images/` (suggested names below). Uncomment the matching `image::` blocks at the end of this section, or insert `image::` lines directly under the step you are illustrating.
+====
+
+[cols="1,2",options="header"]
+|===
+|Step |What you do and what to expect
+
+|*1 — Current scene*
+|*You type:* +++What do you see in the video right now?+++ +
+*Expect:* A short answer grounded in the latest detection line (for example people, PPE classes, or “nothing detected yet” if the frame is empty). This exercises the *context* path—no database query. +
+_Suggested image:_ `chat-walkthrough-step1-current-scene.png`
+
+|*2 — Historical / counts*
+|Wait a few seconds so more frames are processed and rows exist in PostgreSQL. Then *you type:* +++How many detection observations do we have for this configuration in the last ten minutes?+++ (or, if that fits your data better: +++How many people were detected recently?+++). +
+*Expect:* An answer that sounds like a summary or count. Behind the scenes the assistant may run SQL via tools; you still only see the English summary in chat. +
+_Suggested image:_ `chat-walkthrough-step2-historical.png`
+
+|*3 — Follow-up*
+|*You type:* +++Can you break that down by class or explain the most common issue?+++ +
+*Expect:* A second reply that builds on the same *session*—the model can use prior turns plus the database when needed. +
+_Suggested image:_ `chat-walkthrough-step3-follow-up.png`
+
+|*4 — Grounding check*
+|Glance at the video overlay and the on-screen `Detected:` line. The first answer should be *consistent* with what the model thinks is in the current frame (allowing for lag between the frame and the summary). +
+_Suggested image:_ `chat-walkthrough-step4-grounding.png` (chat plus video context if helpful)
+|===
+
+If something fails, see *If something goes wrong* at the end of this page.
+
+////
+When screenshot files exist in content/modules/ROOT/images/, remove this comment wrapper and adjust alt text as needed.
+
+.Step 1 — current scene
+image::chat-walkthrough-step1-current-scene.png[Chat Assistant after asking about the current video scene,width=800,align=center]
+
+.Step 2 — historical question
+image::chat-walkthrough-step2-historical.png[Chat Assistant after a historical or count question,width=800,align=center]
+
+.Step 3 — follow-up
+image::chat-walkthrough-step3-follow-up.png[Chat Assistant showing a follow-up turn,width=800,align=center]
+
+.Step 4 — grounding
+image::chat-walkthrough-step4-grounding.png[Chat and video context for grounding check,width=800,align=center]
+////
+
+== Natural language, SQL, and plain-English replies
+
+The assistant does not require you to write SQL. Behind the scenes a *router* decides how to answer:
+
+* *Context path* — For questions about the *current* scene, the model answers from the latest detection text (no database query).
+* *SQL path* — For *historical* or aggregate questions (counts, trends, “how many”, “when did”), the pipeline plans a query, runs it against the detection data through controlled tools, then a final step turns the *result set* into a *natural-language* reply in the chat window.
+
+So the flow is: *your question → (when needed) SQL against stored detections → summarized answer in common English*, not a raw table dumped into the chat bubble.
+
+[NOTE]
+====
+The LLM uses an OpenAI-compatible HTTP API; sampling and model id are configured on the backend deployment (see *Tune Language Model Parameters* on the xref:index.adoc[home page]).
+====
+
+== Example prompts to try
+
+* *“What do you see right now?”* or *“Summarize the current detections.”* — exercises the context path.
+* *“How many people were observed in the last few minutes?”* or *“Were there any tracks without hardhats?”* — exercises the SQL path over history (wording may vary with your schema and data).
+* A short *follow-up* that references the previous answer — the service keeps *session* context for multi-turn chat.
+
+== What this demo is for
+
+Together, the video pipeline, overlays, database writes, and chat show a pattern you can reuse beyond a single use case: *perceive* with vision models, *record* structured events, and *explore* them through conversation—whether the scenario is safety, quality inspection, or another visual task.
+
+For component names and deployment flow, see the *Architecture* section on xref:index.adoc[the home page].
+
+== If something goes wrong
+
+* *No video or frozen frame* — Check backend and video-stream pods, routes, and browser console; confirm the selected source and model URL.
+* *Chat errors* — Verify `OPENAI_API_ENDPOINT` (including `/v1` where required), token, and model name on the backend deployment.
+* *Empty or odd SQL answers* — Confirm detections have been written for the active configuration; rephrase time-bound questions to match data you know exists.

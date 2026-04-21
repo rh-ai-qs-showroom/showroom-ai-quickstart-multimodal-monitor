@@ -1,94 +1,127 @@
-= What is Showroom?
-:navtitle: What is Showroom?
+= Multimodal AI: Vision Models and Language in One Application
+:navtitle: Multimodal AI Demo
 
-Showroom is a web-based lab instruction platform for the https://demo.redhat.com[Red Hat Demo Platform].
-It combines rendered AsciiDoc content with embedded terminals, consoles, and interactive tools -- giving workshop and demo participants everything they need in a single browser tab.
+Use multiple computer-vision models and multimodal inputs—such as live or recorded video—to detect objects, interpret scenes, and review overlays in the main workspace.
+The *Chat Assistant* is a central part of the experience: you ask questions in plain English about what is on screen *right now*, about detection history stored for the active scenario, or for summaries and follow-ups—without writing SQL or API calls yourself.
+An OpenAI-compatible language model (configured on the backend) turns the latest detection context and, when needed, database-backed answers into readable replies, so vision and language stay tied together in one interface.
 
-== What Users See
+== About This QuickStart
 
-When a participant opens their Showroom URL they get a split-pane interface:
+This quick start walks through a multimodal demo application that pairs configurable computer-vision pipelines with a conversational layer—so you can inspect visual feeds, compare models, and ask questions in plain language.
+*Multimodal* here means the system works with more than one kind of input and representation at once—typically *video or images* (what the cameras and models see) and *text* (your questions and the assistant’s answers)—and connects them so answers can reflect both what is on screen and what is stored in history.
 
-* **Left pane** -- step-by-step lab instructions rendered from an https://antora.org[Antora] site you author in AsciiDoc.
-* **Right pane** -- one or more tabs such as:
-** A web terminal (SSH to a bastion, containerised CLI tools, or both).
-** The OpenShift web console embedded in an iframe.
-** A VS Code editor (Code Server).
-** A VNC desktop (noVNC).
-** Any external URL you choose.
+From safety and quality checks to exploratory analysis, operators get structured detections and natural-language summaries through a single interface.
+Advanced users can swap or stack vision models, point them at different media sources, and use chat to drill into what the system observed.
 
-The UI layout, tab names, and tab URLs are all controlled by a simple `ui-config.yml` file that lives in your content repository.
+Multimodal AI combines perception (e.g., object detection, scene understanding) with large language models so you can interpret visual inputs, reduce manual review, and support domain-specific workflows—whether the scenario is compliance, inspection, or another visual task.
 
-== How It Gets Deployed
+== What You Can Do
 
-This Ansible collection -- `agnosticd.showroom` -- is the primary way Showroom instances are deployed on the Red Hat Demo Platform.
-Depending on the environment type, you use one of two roles:
+The demo is ready to run so you can explore vision pipelines and chat end to end.
+Use the application UI (and deployment settings where noted) to drive the experience:
 
-[cols="1,3",options="header"]
-|===
-|Role |Use when...
+=== Work With Vision Inputs
 
-|`ocp4_workload_showroom`
-|Your lab runs on an OpenShift 4 cluster.
-The role deploys Showroom as a pod using a Helm chart, complete with content rendering, terminals, and an OpenShift `Route`.
+* *Live or recorded media* — point the pipeline at a camera feed, a video file, or other supported sources your environment provides.
+* *Uploads* — run analysis on clips you provide.
+* *Multiple sources* — switch feeds or compare behavior across inputs when the deployment exposes more than one source.
+* *Registering sources* — xref:04-add-new-video-source.adoc[Add a new video source] from the UI (`/configure`) by pairing an OVMS model with a file path, upload, or stream.
+* *Switching scenarios* — xref:05-switching-scenarios-with-thumbnails.adoc[Switch models and thumbnails] to compare feeds and vision models without leaving the main screen.
 
-|`vm_workload_showroom`
-|Your lab runs on a VM (RHEL, Fedora, etc.).
-The role deploys Showroom with rootless Podman, Traefik for TLS, and systemd for lifecycle management.
-|===
+=== Choose and Compare Vision Models
 
-Both roles follow the same basic flow:
+* Select from available computer-vision models, including multiple models in parallel where the UI supports it.
+* Adjust detection-related settings—such as classes of interest or confidence—so results match your scenario (safety, quality inspection, or general object and scene understanding).
 
-. Clone your Antora content repository.
-. Inject runtime variables (credentials, hostnames, GUIDs) as AsciiDoc attributes.
-. Render the content to HTML.
-. Serve the content alongside the terminal and tab services you configured.
-. Publish the final URL back to the user.
+=== Train your own vision model
 
-== Key Concepts
+* Follow xref:06-train-a-yolo-model.adoc[Train a custom YOLO model] to label data in Label Studio, run `training/example/yolo_training.ipynb`, and produce weights for your deployment.
 
-Content repository::
-A Git repo containing your AsciiDoc lab instructions, structured as an Antora component.
-You typically fork https://github.com/rhpds/showroom_template_nookbag[showroom_template_nookbag] and add your own pages.
-See xref:content-repo.adoc[].
+=== Chat With the Language Model
 
-AgnosticV catalog item::
-The YAML configuration in the https://github.com/rhpds/agnosticv[agnosticv] repository that ties your content repo to an environment on the Red Hat Demo Platform.
-See xref:agnosticv-config.adoc[].
+* Ask questions in natural language about what the system observed, or request summaries grounded in the current run.
+* The chat layer uses an *OpenAI-compatible* HTTP API; routing and tool use (for example, SQL over detection history) are handled inside the backend service.
 
-User data::
-A set of key-value pairs (hostnames, passwords, URLs) written by infrastructure roles during provisioning and automatically injected into your content as Antora attributes.
-See xref:user-data.adoc[].
+=== Tune Language Model Parameters
 
-UI configuration::
-A `ui-config.yml` file in your content repo that defines the tabs, layout width, and dynamic URLs shown alongside your lab instructions.
-See xref:ui-config.adoc[].
-
-== Where to Start
+Sampling and model identity for chat are configured when the backend starts—not from per-request controls in the web UI.
+Set these environment variables on the backend (for example via OpenShift `Deployment`/`ConfigMap`, Helm values, or local `podman-compose`):
 
 [cols="1,3",options="header"]
 |===
-|Goal |Page
+|Variable |What It Does
 
-|Get a Showroom lab running quickly
-|xref:quick-start.adoc[]
+|*`OPENAI_API_ENDPOINT`*
+|Base URL of your OpenAI-compatible inference server (required).
 
-|Create or structure a content repo
-|xref:content-repo.adoc[]
+|*`OPENAI_API_TOKEN`*
+|API key or token the server expects (required).
 
-|Wire up an AgnosticV catalog item
-|xref:agnosticv-config.adoc[]
+|*`OPENAI_MODEL`*
+|Model name served at that endpoint. If unset, the backend uses its default (for example `llama-4-scout-17b-16e-w4a16` in current builds)—always align this with what your inference server actually serves.
 
-|Understand the full architecture
-|xref:architecture.adoc[]
-
-|Contribute to Showroom itself
-|xref:contributing.adoc[]
+|*`OPENAI_TEMPERATURE`*
+|Sampling temperature for chat generation (default `0.7`). Lower values tend to produce more deterministic answers; higher values increase variation.
 |===
 
-== Related Projects
+Restart or redeploy the backend after changing these values so the new settings take effect.
 
-* https://github.com/agnosticd/showroom[agnosticd.showroom collection] -- this Ansible collection (you are here).
-* https://github.com/rhpds/showroom_template_nookbag[showroom_template_nookbag] -- the recommended content repo template.
-* https://github.com/rhpds/showroom-deployer[showroom-deployer] -- Helm charts that power OCP deployments.
-* https://github.com/rhpds/showroom-images[showroom-images] -- container images (content server, terminals, Antora, etc.).
-* https://github.com/rhpds/nookbag[nookbag] -- the zero-touch UI bundle.
+== Main workspace
+
+The figure below shows the primary monitoring layout with the sample *cars* clip selected—the corresponding thumbnail appears highlighted in the *Source* column.
+
+image::app-screenshot.png[Multimodal monitoring UI with cars video selected and detection summary,width=1200,align=center]
+
+* *Source — MP4 thumbnails* — Each thumbnail is a configured *scenario* (video file plus vision model and classes). Click a thumbnail to make that scenario active: the main panel switches to its feed and overlays, and the backend uses that scenario’s model—see xref:05-switching-scenarios-with-thumbnails.adoc[Switching Models and Thumbnails]. RTSP streams, when present, are chosen from the dropdown above the thumbnails.
+
+* *Latest Detection* — Under the live view, this panel shows a short text summary of recent detections (for example counts or a `Detected:` line) polled from the backend. It mirrors structured output the chat layer can use as *current* visual context alongside the boxes drawn on the video.
+
+* *Chat Assistant* — The right-hand panel is where you ask questions in plain language about the scene or about history for the *active* scenario. When you change thumbnails, the chat session resets so answers stay aligned with the selected configuration.
+
+* *+ Add New Video Source* — This control opens the xref:04-add-new-video-source.adoc[Add New Video Source] page (`/configure`) so you can register another OVMS-backed scenario—new video path or upload, model endpoint, and class map—without leaving the app’s navigation pattern.
+
+== Architecture
+
+The system separates *artifact storage* (object storage), *inference and APIs* (backend service), *detection history* (relational database), and *the web UI* (React frontend).
+The diagram below matches these components; the numbered workflow is the end-to-end path from deploy through live monitoring.
+
+image::architecture.png[Multimodal application architecture]
+
+_Workflow:_
+
+. *Bootstrap assets* — An init job or data-loader uploads model weights and sample media into object storage (for example MinIO) so containers stay small and artifacts can change without rebuilding images. The upload is typically idempotent and runs once per deploy.
+. *Backend startup* — The backend resolves model and media paths. On Kubernetes or OpenShift, init containers often download objects from storage onto a PVC; in local Podman setups, the backend may fetch from object storage at startup or runtime instead.
+. *Live processing* — Frames are read from the configured source (recorded file or MP4, or a live *RTSP* stream), passed through object detection and tracking, and rolled up into text summaries the UI and chat can consume.
+. *Persistence* — The backend writes detection runs, tracks, and per-frame observations to PostgreSQL. Chat and other API features can use this history as context (for example via SQL-backed tools).
+. *Serving clients* — The React frontend consumes the video feed from the backend, polls for the latest summaries, and calls chat endpoints that share the same application context.
+
+[cols="1,1,3",options="header"]
+|===
+|Layer / component |Technology |Purpose
+
+|Object storage
+|MinIO (S3-compatible API)
+|Stores model weights and video assets
+
+|Bootstrap
+|data-loader (init job / container)
+|Uploads model and media into object storage; idempotent
+
+|Backend
+|Flask, OpenCV, inference client
+|Video pipeline, object detection, REST API (for example port `8888`)
+
+|Inference
+|OpenVINO Model Server (OVMS) / KServe-style serving
+|Serves vision model(s) the backend calls for detections
+
+|Database
+|PostgreSQL
+|Detection tracks and observations; APIs and chat may read history
+
+|Frontend
+|React
+|Live feed, configuration, chat (for example port `3000`)
+|===
+
+Editable vector source for the diagram lives in the application repository at `docs/images/architecture.svg`.
