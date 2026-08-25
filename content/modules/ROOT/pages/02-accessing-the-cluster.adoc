@@ -1,18 +1,31 @@
 = Accessing the Cluster
 :navtitle: Accessing the Cluster
 
-The multimodal demo runs in your OpenShift project namespace (the namespace you passed to `helm install` / `oc apply`).
+The multimodal demo runs inside *your* OpenShift project (Kubernetes namespace) for this lab.
+Your namespace is `{user}-ppe`.
 This page walks through what you should see for pods, services, and routes — and how to reach the web UI and API.
 
-Replace `NAMESPACE` in the commands below with your actual project name (for example `multimodal-monitor`).
+== Accessing the Cluster
+
+Log in to the *OpenShift Console* tab with `{user}` / `{password}`.
+
+To run `oc` commands from the CLI, open the *Terminal* tab and log in to the cluster:
+
+[source,bash,role="execute",subs=attributes+]
+----
+oc login --insecure-skip-tls-verify \
+  -u {user} \
+  -p {password} \
+  {openshift_api_url}
+----
 
 == Checking Pods
 
-Run the following to list all pods in the namespace:
+Once you've logged in, list all pods in the namespace:
 
-[source,bash]
+[source,bash,role="execute",subs=attributes+]
 ----
-oc get pods -n NAMESPACE
+oc get pods -n {user}-ppe
 ----
 
 A healthy deployment will show core workloads in `Running` status.
@@ -33,7 +46,7 @@ ppe-predictor-xxxxxxxxx-xxxxx                           2/2     Running   0     
 [NOTE]
 ====
 The exact prefix depends on your Helm *release name* and chart name (for example `RELEASE-ppe-compliance-monitor-frontend`).
-If you use `oc get pods -l app.kubernetes.io/name=ppe-compliance-monitor -n NAMESPACE`, you can list all components from this application.
+If you use `oc get pods -l app.kubernetes.io/name=ppe-compliance-monitor -n {user}-ppe`, you can list all components from this application.
 ====
 
 .Key pods to verify
@@ -64,25 +77,25 @@ If you use `oc get pods -l app.kubernetes.io/name=ppe-compliance-monitor -n NAME
 
 To list application pods by label:
 
-[source,bash]
+[source,bash,role="execute",subs=attributes+]
 ----
-oc get pods -l app.kubernetes.io/name=ppe-compliance-monitor -n NAMESPACE
+oc get pods -l app.kubernetes.io/name=ppe-compliance-monitor -n {user}-ppe
 ----
 
 To see only the frontend:
 
-[source,bash]
+[source,bash,role="execute",subs=attributes+]
 ----
-oc get pods -l app.kubernetes.io/component=frontend -n NAMESPACE
+oc get pods -l app.kubernetes.io/component=frontend -n {user}-ppe
 ----
 
 == Checking Services
 
 Services expose each component inside the cluster:
 
-[source,bash]
+[source,bash,role="execute",subs=attributes+]
 ----
-oc get svc -n NAMESPACE
+oc get svc -n {user}-ppe
 ----
 
 You should see `ClusterIP` services for the UI, API, database, object storage, optional Label Studio and video streaming, the vision inference stack (often KServe-style `ppe-predictor` plus helpers), and—when enabled—the PostgreSQL *MCP* helper the chat layer uses for SQL-backed tools.
@@ -156,9 +169,9 @@ If your chart disables optional components (Label Studio, MinIO, in-cluster stre
 
 Routes expose the UI (and optionally the API, MinIO, and Label Studio) to the outside world.
 
-[source,bash]
+[source,bash,role="execute",subs=attributes+]
 ----
-oc get routes -n NAMESPACE
+oc get routes -n {user}-ppe
 ----
 
 When OpenShift routes are enabled in Helm (`openshift.route.enabled` and related values), you typically get a *frontend* route for the React app, a *backend* route (often path `/api`), optional *MinIO* routes for the S3 API and web console, and an optional *Label Studio* route when that subchart is on.
